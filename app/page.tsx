@@ -1,5 +1,14 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { SavedReplies } from "./reply-assist";
+import { Operations, Quality } from "./operations";
+import { changes } from "../lib/quality";
+import { InboxDesk } from "./inbox";
+import { LayoutDashboard } from "lucide-react";
+import { Insights } from "./insights";
+import { Pipeline } from "./pipeline";
+import { Importer } from "./importer";
+import { Users, WandSparkles } from "lucide-react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   AudioLines,
@@ -15,10 +24,7 @@ import {
   Square,
   MessageCircle,
   Globe2,
-  Trash2,
-  RefreshCw,
   KeyRound,
-  SendHorizontal,
   ExternalLink,
   ShieldCheck,
   ChartNoAxesColumn,
@@ -33,7 +39,7 @@ import {
   languages,
   type Lang,
 } from "../lib/business";
-import { makeApi, change, label, transcribe } from "./client";
+import { makeApi, change, transcribe } from "./client";
 import { Editor } from "./editor";
 import { Conversation } from "./conversation";
 import { listen } from "./audio";
@@ -42,30 +48,27 @@ const tabs = [
   ["Knowledge", BookOpen],
   ["Inbox", Inbox],
   ["Website", PanelsTopLeft],
-  ["Usage", ChartNoAxesColumn],
+  ["Insights", ChartNoAxesColumn],
+  ["Leads", Users],
+  ["Overview", LayoutDashboard],
 ] as const;
 const titles = [
   "Agent studio",
   "Knowledge base",
   "Inbox",
   "Website widget",
-  "Usage",
+  "Insights",
+  "Leads",
+  "Overview",
 ];
-function since(t: number) {
-  return new Date(t).toLocaleString("en-IN", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 export default function Home() {
   const [shops, shopsSet] = useState<Shop[]>([]),
     [sid, select] = useState(""),
     [chats, rooms] = useState<Chat[]>([]),
-    [tab, go] = useState(0),
+    [tab, go] = useState(6),
     [modal, popup] = useState(""),
     [key, connect] = useState(""),
+    [pwd, login] = useState(""),
     [server, serverSet] = useState(false),
     [wa, waSet] = useState(""),
     [draft, edit] = useState<Business>(blank),
@@ -83,13 +86,14 @@ export default function Home() {
     () =>
       makeApi({
         ...(key ? { "x-sarvam": key } : {}),
+        ...(pwd ? { "x-owner": pwd } : {}),
       }),
-    [key],
+    [key, pwd],
   );
   const ai = server || !!key;
   const current = shops.find((s) => s.id === sid) || shops[0];
   const b = current?.b;
-  const active = chats.find((c) => c.id === manage);
+
   const listening = useRef(0);
   const stop = useRef<((cancel?: boolean) => void) | null>(null);
   const lock = useRef(false);
@@ -129,33 +133,47 @@ export default function Home() {
     target("");
     focus("");
     rooms([]);
-    go(0);
+    go(6);
     close();
   }
+  const initShop = useEffectEvent((s: Shop) => {
+    if (!sid) openShop(s);
+  });
   useEffect(() => {
     let ok = true;
-    api<{ shops: Shop[]; server: boolean; wa: string }>({ op: "init" })
+    makeApi(pwd ? { "x-owner": pwd } : {})<{
+      shops: Shop[];
+      server: boolean;
+      wa: string;
+    }>({ op: "init" })
       .then((d) => {
         if (!ok) return;
         fail("");
         shopsSet(d.shops);
         serverSet(d.server);
         waSet(d.wa);
-        if (!sid)
-          openShop(
-            d.shops.find((s) => s.id === localStorage.getItem("studio")) ||
-              d.shops[0],
-          );
+        initShop(
+          d.shops.find((s) => {
+            try {
+              return s.id === localStorage.getItem("studio");
+            } catch {
+              return false;
+            }
+          }) || d.shops[0],
+        );
       })
       .catch((e) => fail(e.message));
     return () => {
       ok = false;
     };
-  }, [api]);
+  }, [pwd]);
   useEffect(() => {
     if (!sid) return;
-    localStorage.setItem("studio", sid);
+    try {
+      localStorage.setItem("studio", sid);
+    } catch {}
     let live = true;
+    if (tab === 2 || tab === 6 || tab === 3 || tab === 1) return;
     const refresh = async () => {
       if (document.hidden || lock.current) return;
       try {
@@ -166,7 +184,7 @@ export default function Home() {
       }
     };
     refresh();
-    const timer = setInterval(refresh, tab === 2 ? 6500 : 30000);
+    const timer = setInterval(refresh, 30000);
     return () => {
       live = false;
       clearInterval(timer);
@@ -187,6 +205,7 @@ export default function Home() {
     close();
     mark(false);
     edit(b);
+    if (n !== 2) target("");
     go(n);
   }
   function teaching(create = false) {
@@ -215,30 +234,6 @@ export default function Home() {
   function update(c: Chat) {
     if (c.id) rooms((prev) => change(prev, c));
     focus(c.id);
-  }
-  async function staff(op: string, text?: string) {
-    if (!active) return;
-    const result = await api<Chat>({
-      op,
-      shop: sid,
-      room: active.id,
-      rev: active.rev,
-      text,
-    });
-    if (op === "delete") {
-      rooms((prev) => prev.filter((c) => c.id !== active.id));
-      target("");
-      if (test === active.id) focus("");
-    } else {
-      rooms((prev) => change(prev, result));
-      toastIt(
-        result.failed
-          ? "Could not deliver. Check channel settings."
-          : op === "resume"
-            ? "AI resumed"
-            : "Reply saved",
-      );
-    }
   }
   async function getNotes(a: File | string) {
     write((t) => t + (t ? " " : "") + (typeof a === "string" ? a : ""));
@@ -288,9 +283,28 @@ export default function Home() {
         {fault ? (
           <>
             <p>{fault}</p>
-            <button className="soft" onClick={() => location.reload()}>
-              Retry
-            </button>
+            <a href="/demo">Try the customer demo</a>
+            {fault.startsWith("Sign") ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  login(String(new FormData(e.currentTarget).get("pwd")));
+                }}
+              >
+                <input
+                  type="password"
+                  name="pwd"
+                  aria-label="Workspace password"
+                  placeholder="Workspace password"
+                  required
+                />
+                <button className="primary">Sign in</button>
+              </form>
+            ) : (
+              <button className="soft" onClick={() => location.reload()}>
+                Retry
+              </button>
+            )}
           </>
         ) : (
           <p>Opening your studio…</p>
@@ -308,6 +322,8 @@ export default function Home() {
     "/showroom?shop=" + sid + "&name=" + encodeURIComponent(b.name);
   const editor = (
     <Editor
+      api={api}
+      ai={ai}
       value={draft}
       onChange={(v) => {
         edit(v);
@@ -319,23 +335,25 @@ export default function Home() {
     <>
       <header>
         <div className="shell nav">
-          <button className="brand" onClick={() => navigate(0)}>
+          <button className="brand" onClick={() => navigate(6)}>
             <img src="/favicon.svg" alt="" />
-            Vayra
+            Vayra<span className="version">V5</span>
           </button>
-          <nav>
-            {tabs.map(([v, I], i) => (
-              <button
-                key={v}
-                aria-current={tab === i ? "page" : undefined}
-                className={tab === i ? "active" : ""}
-                onClick={() => navigate(i)}
-              >
-                <I />
-                {v}
-                {i === 2 && waiting.length > 0 && <b>{waiting.length}</b>}
-              </button>
-            ))}
+          <nav className="opsMenu">
+            {[6, 0, 2, 1, 3, 4, 5].map((i) => {
+              const [v, I] = tabs[i];
+              return (
+                <button
+                  key={v}
+                  aria-current={tab === i ? "page" : undefined}
+                  className={tab === i ? "active" : ""}
+                  onClick={() => navigate(i)}
+                >
+                  <I />
+                  {v}
+                </button>
+              );
+            })}
           </nav>
           <div className="flex right">
             <button
@@ -356,7 +374,7 @@ export default function Home() {
       <main className="shell">
         <div className="title between">
           <div className="flex">
-            <h1>{titles[tab]}</h1>
+            <h1>{tab === 6 ? b.name : titles[tab]}</h1>
             {!tab && (
               <button
                 title="Connection settings"
@@ -372,31 +390,64 @@ export default function Home() {
             {!tab && (
               <button className="soft preview" onClick={() => navigate(3)}>
                 <Globe2 />
-                Website widget
+                Widget
+              </button>
+            )}
+            {!tab && (
+              <button
+                className="soft liveLink"
+                onClick={() =>
+                  b.widget
+                    ? window.open(preview, "_blank", "noopener")
+                    : navigate(3)
+                }
+              >
+                <ExternalLink />
+                {b.widget ? "Try as visitor" : "Enable widget"}
               </button>
             )}
             {(tab === 1 || !tab) && (
               <button className="primary" onClick={() => teaching()}>
-                <Mic />
+                <WandSparkles />
                 Teach {b.agent}
               </button>
             )}
-            {tab === 2 && (
-              <button
-                className="soft"
-                disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    rooms(await api<Chat[]>({ op: "list", shop: sid }));
-                  })
-                }
-              >
-                <RefreshCw />
-                Refresh
+            {tab === 6 && (
+              <button className="primary" onClick={() => navigate(0)}>
+                <AudioLines />
+                Open studio
               </button>
             )}
           </div>
         </div>
+        {!tab && (
+          <div className="studioStrip">
+            <span>
+              <b>{b.products.filter((p) => p.available).length}</b> items
+              available &nbsp; · &nbsp; <b>{b.faqs.length}</b> FAQs
+            </span>
+            <div className="flex wrap">
+              <button
+                onClick={() => {
+                  navigate(1);
+                  setTimeout(
+                    () =>
+                      document
+                        .getElementById("voices")
+                        ?.scrollIntoView({ behavior: "smooth" }),
+                    60,
+                  );
+                }}
+              >
+                Voice studio
+              </button>
+              <a href="/demo">Explore examples ↗</a>
+              <button onClick={() => navigate(2)}>
+                {waiting.length} waiting
+              </button>
+            </div>
+          </div>
+        )}
         {!tab && (
           <Conversation
             key={
@@ -405,6 +456,8 @@ export default function Home() {
               (chats.find((c) => c.id === test)?.status || "open") +
               (ai ? "ai" : "")
             }
+            greeting={b.greeting}
+            accent={b.accent}
             sample={b.delivery === "Free delivery in Hyderabad"}
             shop={sid}
             name={b.name}
@@ -415,6 +468,18 @@ export default function Home() {
             changed={update}
           />
         )}
+        {tab === 5 && (
+          <Pipeline
+            key={sid}
+            api={api}
+            shop={sid}
+            chats={chats}
+            inbox={(id) => {
+              target(id);
+              go(2);
+            }}
+          />
+        )}
         {tab === 1 && (
           <form
             className="panel padded"
@@ -423,7 +488,52 @@ export default function Home() {
               run(() => save(draft));
             }}
           >
+            {dirty && (
+              <p className="change4">
+                Unsaved changes ·{" "}
+                {changes(b, draft).join(" · ") || "Review draft"}
+              </p>
+            )}
             {editor}
+            <section className="panel">
+              <h3>Customer Sarvam allowance</h3>
+              <label>
+                Operations per 24 hours
+                <select
+                  value={draft.dailyLimit ?? 200}
+                  onChange={(e) => {
+                    edit({ ...draft, dailyLimit: Number(e.target.value) });
+                    mark(true);
+                  }}
+                >
+                  {[0, 10, 25, 50, 100, 150, 200].map((n) => (
+                    <option key={n} value={n}>
+                      {n || "Paused"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>
+                Shared by web visitors and WhatsApp. Pause new Sarvam requests
+                to keep local answers and human support available. Voice and
+                translation can use several operations. Studio and vector search
+                have separate limits.
+              </p>
+            </section>
+            <SavedReplies
+              draft={draft}
+              set={(v) => {
+                edit(v);
+                mark(true);
+              }}
+            />
+            <Quality
+              draft={draft}
+              set={(v) => {
+                edit(v);
+                mark(true);
+              }}
+            />
             <div className="savebar">
               <button
                 type="button"
@@ -442,117 +552,36 @@ export default function Home() {
           </form>
         )}
         {tab === 2 && (
-          <div className={"inbox panel " + (active ? "reading" : "")}>
-            <div className="threads">
-              <h3>{waiting.length} waiting for staff</h3>
-              {!chats.length && (
-                <p>
-                  New conversations will appear here. Try asking for a human in
-                  Studio.
-                </p>
-              )}
-              {[...waiting, ...chats.filter((c) => c.status !== "waiting")].map(
-                (c) => (
-                  <button
-                    key={c.id}
-                    onClick={() => target(c.id)}
-                    className={c.id === manage ? "selected" : ""}
-                  >
-                    <strong>{label(c)}</strong>
-                    <small>
-                      {since(c.updated)} ·{" "}
-                      {c.status === "open"
-                        ? "AI"
-                        : c.status === "waiting"
-                          ? "Review"
-                          : "Staff"}
-                    </small>
-                    <span>{c.history.at(-1)?.text}</span>
-                  </button>
-                ),
-              )}
-            </div>
-            {active ? (
-              <div className="thread" key={active.id}>
-                <div className="between wrap">
-                  <button className="quiet" onClick={() => target("")}>
-                    <Inbox />
-                    All chats
-                  </button>
-                  <div className="flex">
-                    {active.status !== "open" && (
-                      <button
-                        className="soft"
-                        disabled={busy}
-                        onClick={() => run(() => staff("resume"))}
-                      >
-                        Resume AI
-                      </button>
-                    )}
-                    <button
-                      className="icon"
-                      aria-label="Delete history"
-                      onClick={() =>
-                        confirm("Delete this saved conversation?") &&
-                        run(() => staff("delete"))
-                      }
-                    >
-                      <Trash2 />
-                    </button>
-                  </div>
-                </div>
-                <h3>
-                  {label(active)} ·{" "}
-                  {active.failed
-                    ? "Send failed"
-                    : active.status === "open"
-                      ? "AI active"
-                      : "AI paused"}
-                </h3>
-                <div className="scroll">
-                  {active.history
-                    .slice()
-                    .reverse()
-                    .map((m, i) => (
-                      <div key={i}>
-                        <small>
-                          {m.who} · {since(m.at)}
-                        </small>
-                        <p>{m.text}</p>
-                      </div>
-                    ))}
-                </div>
-                <form
-                  className="entry"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const form = e.currentTarget;
-                    const reply = String(new FormData(form).get("reply"));
-                    run(async () => {
-                      await staff("reply", reply);
-                      form.reset();
-                    });
-                  }}
-                >
-                  <input
-                    required
-                    name="reply"
-                    maxLength={900}
-                    aria-label="Staff reply"
-                    placeholder="Reply as staff and pause AI"
-                  />
-                  <button className="send" disabled={busy} aria-label="Reply">
-                    <SendHorizontal />
-                  </button>
-                </form>
-              </div>
-            ) : (
-              <div className="loading">
-                <MessageCircle />
-                <p>Choose a conversation</p>
-              </div>
-            )}
-          </div>
+          <InboxDesk
+            key={sid}
+            initial={manage}
+            api={api}
+            actor={{ id: "owner", shop: sid, role: "owner", name: "Owner" }}
+            onDelete={(id) => {
+              rooms((prev) => prev.filter((c) => c.id !== id));
+              target("");
+              if (id === test) focus("");
+            }}
+          />
+        )}
+        {tab === 6 && (
+          <Operations
+            key={sid}
+            api={api}
+            current={current}
+            practice={(id) => {
+              target(id);
+              go(2);
+            }}
+            server={server}
+            navigate={navigate}
+            restore={(v) => {
+              navigate(1);
+              edit(v);
+              mark(true);
+              toastIt("Earlier settings loaded for review");
+            }}
+          />
         )}
         {tab === 3 && (
           <div className="panel padded install">
@@ -606,70 +635,50 @@ export default function Home() {
             <hr />
             <h3>Before going live</h3>
             <p>
-              The hosted preview is private. For external visitors, deploy the
-              project on a public HTTPS domain with protected owner access.
-              Allow microphone access for the widget origin. Test recording on
-              the customer’s device.
+              A private preview requires sign-in. For public visitors use your
+              own Cloudflare Worker on HTTPS. Allow microphone access for the
+              widget origin. Test recording on the customer’s device.
             </p>
             <p>
               {server
                 ? "Server speech key configured."
-                : "No server key detected. Visitors use built-in answers and device speech where supported. Studio-only keys are never shared."}
+                : "No server key detected. Visitors use local knowledge search, business rules and device speech where supported. Studio-only keys are never shared."}
             </p>
             <small>Workspace ID · {sid}</small>
           </div>
         )}
         {tab === 4 && (
-          <section className="panel padded">
-            <h2>Conversation activity</h2>
-            <p>
-              Based on the latest 50 saved conversations, including studio
-              tests.
-            </p>
-            <div className="stats">
-              {[
-                ["Conversations", chats.length],
-                ["Customer messages", chats.reduce((s, c) => s + c.total, 0)],
-                ["Escalations", chats.reduce((s, c) => s + c.handovers, 0)],
-                [
-                  "Declined or unknown",
-                  chats.reduce((s, c) => s + c.blocked, 0),
-                ],
-              ].map(([n, v]) => (
-                <div key={n}>
-                  {n}
-                  <strong>{v}</strong>
-                </div>
-              ))}
-            </div>
-            <h3>Cost controls</h3>
-            <p>
-              Standard business questions use local rules first. Connected
-              widgets and WhatsApp share a limit of 200 Sarvam requests per
-              workspace in a 24-hour period. Voice and text requests can have
-              different costs.
-            </p>
-            <h3>Recent sessions</h3>
-            {chats.length ? (
-              chats.slice(0, 8).map((c) => (
-                <button
-                  key={c.id}
-                  className="listrow"
-                  onClick={() => {
-                    target(c.id);
-                    go(2);
-                  }}
-                >
-                  {label(c)}
-                  <small>
-                    {c.total} messages · {since(c.updated)}
-                  </small>
-                </button>
-              ))
-            ) : (
-              <p>No saved sessions yet.</p>
-            )}
-          </section>
+          <Insights
+            key={sid}
+            api={api}
+            chats={chats}
+            shop={sid}
+            leads={() => navigate(5)}
+            open={(id) => {
+              target(id);
+              navigate(2);
+            }}
+            teach={(q) => {
+              if (b.faqs.length >= 30) {
+                toastIt("Remove a question before adding another.");
+                return;
+              }
+              navigate(1);
+              edit({
+                ...b,
+                faqs: [...b.faqs, { question: q.slice(0, 140), answer: "" }],
+              });
+              mark(true);
+              setTimeout(
+                () =>
+                  window.scrollTo({
+                    top: document.body.scrollHeight,
+                    behavior: "smooth",
+                  }),
+                60,
+              );
+            }}
+          />
         )}
       </main>
       {modal && (
@@ -782,11 +791,19 @@ export default function Home() {
             {modal === "teach" && (
               <>
                 <p>
-                  Describe your business, hours, delivery and discounts. Review
-                  the draft before anything changes.
+                  Use your website, a document, or a voice note. Check the draft
+                  before saving.
                 </p>
+                <Importer
+                  api={api}
+                  draft={draft}
+                  edit={edit}
+                  write={write}
+                  busy={busy || rec}
+                  run={run}
+                />
                 <textarea
-                  maxLength={4000}
+                  maxLength={10000}
                   rows={6}
                   value={notes}
                   onChange={(e) => write(e.target.value)}
@@ -879,9 +896,23 @@ export default function Home() {
                 }}
               >
                 <p>
-                  Check all details before approving. Only approved information
-                  will be used for customer replies.
+                  Check every field before approving. You can add anything
+                  missing here.
                 </p>
+                <div className="sources">
+                  {!draft.hours && <small>When do you open and close?</small>}
+                  {!draft.address && <small>Where are you located?</small>}
+                  {!draft.delivery && (
+                    <small>Which areas can you deliver to?</small>
+                  )}
+                  {!draft.products.length && (
+                    <small>What do you sell and what does it cost?</small>
+                  )}
+                  <small>
+                    Check discounts carefully. The current ceiling is{" "}
+                    {draft.discount}%.
+                  </small>
+                </div>
                 {editor}
                 <div className="savebar">
                   <button

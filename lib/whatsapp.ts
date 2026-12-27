@@ -1,3 +1,4 @@
+import { semanticFor } from "./semantic";
 import { Fault, Sarvam } from "./provider";
 import { Store } from "./store";
 import { turn } from "./business";
@@ -133,10 +134,13 @@ export async function receive(
     const { b } = await store.get(shop);
     const old = await store.read(shop, id);
     let q = m.type === "text" ? m.text?.body?.trim().slice(0, 900) : undefined;
-    const ai = e.SARVAM_API_KEY ? new Sarvam(e.SARVAM_API_KEY) : null;
+    const ai =
+      b.dailyLimit !== 0 && e.SARVAM_API_KEY
+        ? new Sarvam(e.SARVAM_API_KEY)
+        : null;
     if (ai && m.type === "audio" && m.audio?.id) {
       try {
-        await store.meter(shop + ":paid", 200, 86400000);
+        await store.meter(shop + ":paid", b.dailyLimit ?? 200, 86400000);
         q = (await ai.transcribe(await media(e, m.audio.id))).slice(0, 900);
       } catch {}
     }
@@ -147,11 +151,18 @@ export async function receive(
       undefined,
       ai
         ? async (...args) => {
-            await store.meter(shop + ":paid", 200, 86400000);
+            await store.meter(shop + ":paid", b.dailyLimit ?? 200, 86400000);
             return ai.resolve(...args);
           }
         : undefined,
       m.type === "audio",
+      ai
+        ? async (...args) => {
+            await store.meter(shop + ":paid", b.dailyLimit ?? 200, 86400000);
+            return ai.translate(...args);
+          }
+        : undefined,
+      semanticFor(e, store, shop, b),
     );
     const saved = await store.write(shop, next);
     if (old.status === "open") {

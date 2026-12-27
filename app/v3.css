@@ -1,0 +1,366 @@
+.vbox {
+  margin: 20px 0 30px;
+  padding: 22px;
+  background: linear-gradient(124deg, #221e36, #15151e);
+  border-radius: 19px;
+  border: 1px solid #bba9ff30;
+  scroll-margin-top: 106px;
+}
+.vbox h3 {
+  margin-top: 0;
+}
+.vbox small {
+  color: #c1bdcb;
+  display: block;
+  line-height: 1.5;
+  margin-top: 8px;
+}
+.vbox .cols {
+  margin: 18px 0;
+}
+.vbox .flex,
+.studioStrip,
+.exampleMenu,
+.storeNav,
+.storeLine,
+.gapRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.vbox select,
+.vbox input {
+  min-width: 0;
+  width: 100%;
+}
+.vbox .cols {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.vbox .cols label {
+  min-width: 0;
+}
+.vbox a,
+.studioStrip a,
+.store a {
+  color: inherit;
+  text-decoration: none;
+}
+.vbox a {
+  color: #cbbdff;
+}
+.studioStrip {
+  justify-content: space-between;
+  color: #afacbc;
+  font-size: 14px;
+  line-height: 1.6;
+  margin: -6px 0 16px;
+  padding: 10px 16px;
+  border: 1px solid #ffffff12;
+  background: #15151b;
+  border-radius: 17px;
+}
+.studioStrip button,
+.studioStrip a {
+  font-size: 14px;
+  min-height: 32px;
+  color: #d4c6ff;
+  padding: 0 6px;
+}
+.studioStrip b {
+  color: #fff;
+}
+.exampleMenu {
+  margin-top: 26px;
+}
+.exampleMenu a {
+  border: 1px solid var(--line);
+  padding: 8px 15px;
+  border-radius: 50px;
+}
+.autoMic {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 8px auto;
+}
+.lang select {
+  max-width: 175px;
+}
+.suggest button {
+  flex-shrink: 0;
+}
+.visitor .part {
+  min-width: 0;
+}
+.offer {
+  flex-wrap: wrap;
+}
+.offer img {
+  width: 68px;
+  height: 48px;
+}
+.offer > div {
+  flex: 1;
+  min-width: 66px;
+  overflow-wrap: anywhere;
+}
+.offer .quiet {
+  color: #ccbaff;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 26px;
+}
+.metrics > div {
+  padding: 0 20px 18px;
+  background: #1c1b24;
+  border-radius: 20px;
+}
+.scaleRow {
+  display: grid;
+  grid-template-columns: 95px 1fr 32px;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.scaleRow meter {
+  width: 100%;
+  height: 16px;
+}
+.scaleRow meter::-webkit-meter-optimum-value {
+  background: var(--lav);
+}
+.gapRow {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+}
+.gapRow span {
+  overflow-wrap: anywhere;
+}
+.insights label {
+  color: #cac6da;
+  font-size: 14px;
+}
+.insights small {
+  color: #aaa4c0;
+}
+.store {
+  background: #f8f6f1;
+  color: #312923;
+  min-height: 100dvh;
+  --ink: #352b25;
+  --soft: #ede6da;
+}
+.store.cafe {
+  --ink: #363b23;
+  --soft: #ede6ce;
+}
+.store.salon {
+  --ink: #54312d;
+  --soft: #f8e7e4;
+}
+.storeInner {
+  max-width: 1360px;
+  padding: 0 5vw 110px;
+  margin: auto;
+}
+.storeNav,
+.storeLine {
+  justify-content: space-between;
+}
+.storeNav {
+  padding: 32px 0;
+}
+.storeNav b {
+  font:
+    normal 36px Georgia,
+    serif;
+  letter-spacing: -0.055em;
+}
+.storeNav a,
+.store footer span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+.shopHero {
+  background: var(--soft);
+  border-radius: 24px;
+  display: grid;
+  grid-template-columns: 42% 58%;
+  align-items: center;
+  overflow: hidden;
+  color: var(--ink);
+}
+.shopHero > div:first-child {
+  padding: 52px 0 52px 40px;
+}
+.shopHero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-height: 340px;
+}
+.shopHero small {
+  letter-spacing: 0.15em;
+  font-size: 11px;
+  font-weight: 650;
+}
+.shopHero h1 {
+  font:
+    italic clamp(3.5rem, 5.7vw, 6rem) / 1 Georgia,
+    serif;
+  letter-spacing: -0.066em;
+  margin: 24px 0 18px;
+  overflow-wrap: anywhere;
+}
+.store p,
+.storeLine span,
+.store footer {
+  color: #70635a;
+}
+.shopHero button {
+  margin-top: 28px;
+  background: var(--ink);
+  color: white;
+  min-height: 48px;
+  border-radius: 40px;
+  padding-inline: 22px;
+}
+.storeLine {
+  margin: 48px 0 22px;
+}
+.storeLine h2 {
+  font:
+    normal 35px Georgia,
+    serif;
+  letter-spacing: -0.04em;
+}
+.collection {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 24px;
+}
+.collection img,
+.monogram {
+  aspect-ratio: 2/1;
+  border-radius: 16px;
+  width: 100%;
+  object-fit: cover;
+  background: var(--soft);
+}
+.monogram {
+  font: italic 65px Georgia;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+}
+.collection h3 {
+  margin: 13px 0 6px;
+  font-weight: 550;
+  font-size: 19px;
+  color: var(--ink);
+}
+.collection button {
+  padding: 0;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.store footer {
+  display: flex;
+  gap: 18px 34px;
+  flex-wrap: wrap;
+  margin-top: 55px;
+  padding: 24px 0;
+  border-top: 1px solid #503c2f28;
+}
+@media (max-width: 740px) {
+  .studioStrip {
+    padding: 10px;
+    gap: 4px;
+  }
+  .studioStrip button,
+  .studioStrip a {
+    font-size: 12px;
+    padding: 0 2px;
+  }
+  .studioStrip .flex {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .studioStrip span {
+    display: none;
+  }
+  .exampleMenu {
+    gap: 5px;
+  }
+  .exampleMenu a {
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+  .metrics,
+  .shopHero,
+  .vbox .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shopHero > div:first-child {
+    padding: 32px 24px;
+  }
+  .shopHero img {
+    min-height: 0;
+  }
+  .storeNav b {
+    font-size: 27px;
+  }
+  .storeLine h2 {
+    font-size: 29px;
+  }
+  .vbox {
+    padding: 14px;
+  }
+  .vbox a {
+    padding: 0;
+    font-size: 13px;
+  }
+  .vbox .flex {
+    gap: 4px;
+  }
+  .storeNav {
+    padding: 20px 0;
+  }
+  .entry input,
+  .vbox input,
+  .callback input,
+  .callback textarea {
+    font-size: 16px;
+  }
+  .visitor .offer img {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.ragTest {
+  background: #f6f4fd;
+  padding: 14px;
+  border-radius: 16px;
+  margin: 12px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ragTest p {
+  margin: 10px 0 0;
+}
+.composer .request.needsHelp {
+  background: #ede9ff;
+  color: #4b30a4;
+  border-radius: 14px;
+  padding: 6px 12px;
+}

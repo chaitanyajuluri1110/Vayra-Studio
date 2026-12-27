@@ -49,6 +49,14 @@ export class Store {
         Date.now(),
       ).run();
     } else {
+      // Snapshot only the exact revision we intend to replace. Concurrent editors
+      // race on the same immutable key and the update still uses compare-and-swap.
+      await this.sql(
+        "INSERT OR IGNORE INTO versions(shop,rev,data,created) SELECT id,rev,data,updated FROM shops WHERE id=? AND owner=? AND rev=?",
+        id,
+        owner,
+        rev,
+      ).run();
       const a = await this.sql(
         "UPDATE shops SET data=?,rev=rev+1,updated=? WHERE id=? AND owner=? AND rev=?",
         JSON.stringify(b),
@@ -63,6 +71,12 @@ export class Store {
           409,
         );
     }
+    if (rev >= 12)
+      await this.sql(
+        "DELETE FROM versions WHERE shop=? AND rev<=?",
+        id,
+        rev - 12,
+      ).run();
     return { id, b, rev: rev + 1 };
   }
   async list(shop: string) {

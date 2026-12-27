@@ -11,19 +11,35 @@
     document.body.append(host);
     let frame;
     const button = shadow.querySelector("button");
-    function toggle(on) {
+    function toggle(on, draft = "") {
       if (!frame) {
         frame = document.createElement("iframe");
         frame.title = "Business AI assistant";
         frame.allow = "microphone " + base + "; autoplay " + base;
         frame.src =
-          base + "/widget?shop=" + encodeURIComponent(tag.dataset.shop);
+          base +
+          "/widget?shop=" +
+          encodeURIComponent(tag.dataset.shop) +
+          (draft ? "&item=" + encodeURIComponent(draft) : "");
         shadow.append(frame);
       }
       frame.hidden = !on;
       button.hidden = on;
       button.setAttribute("aria-expanded", String(on));
       if (!on) button.focus();
+    }
+    if (tag.dataset.sample === "true" && location.origin === base) {
+      document.addEventListener("vayra:open", (e) => {
+        if (!host.isConnected) return;
+        const question = e.detail
+          ? "What is the price of " + String(e.detail).slice(0, 80) + "?"
+          : "";
+        const mounted = !!frame;
+        toggle(true, question);
+        const prefill = () =>
+          frame.contentWindow.postMessage({ draft: question }, base);
+        if (mounted) prefill();
+      });
     }
     button.onclick = () => toggle(true);
     window.addEventListener("message", (e) => {

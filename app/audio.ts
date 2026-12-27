@@ -1,7 +1,12 @@
 import { type Lang, languages, codes } from "../lib/business";
-export function say(text: string, l: Lang, done: () => void) {
-  if (!window.speechSynthesis) {
-    done();
+export function say(
+  text: string,
+  l: Lang,
+  done: () => void,
+  unavailable: () => void,
+) {
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+    unavailable();
     return false;
   }
   speechSynthesis.cancel();
@@ -12,7 +17,7 @@ export function say(text: string, l: Lang, done: () => void) {
       : codes[languages.indexOf(l)];
   u.rate = 0.96;
   u.onend = done;
-  u.onerror = done;
+  u.onerror = unavailable;
   speechSynthesis.speak(u);
   return true;
 }
@@ -120,7 +125,7 @@ export async function listen(
           lastVoice = now;
           loud++;
         }
-        if (loud >= 3 && now - lastVoice > 1050) recorder.stop();
+        if (loud >= 3 && now - lastVoice > 640) recorder.stop();
         else if (loud < 3 && now - start > 8000) {
           fail("No voice detected. Please try again.");
           recorder.stop();

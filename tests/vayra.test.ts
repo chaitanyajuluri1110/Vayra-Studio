@@ -212,3 +212,229 @@ test("a blocked request does not call the external resolver even after switching
   assert.equal(invoked, false);
   assert.equal(c.history.at(-1)?.kind, "blocked");
 });
+import { capture, changeLead, leads } from "../lib/leads";
+import { publicIp, publicPage, extractStructured } from "../lib/sources";
+import { demo } from "../lib/demo";
+import { redeem, ticket } from "../lib/stream";
+const request = {
+  name: "Sample visitor",
+  phone: "+91 90000 00000",
+  interest: "Luna sofa",
+  note: "Demo only",
+  consent: true,
+  request: crypto.randomUUID(),
+};
+test("V2 sample cannot publish V1 owner workspace", async () => {
+  const store = db();
+  const v1 = await store.save("one", { ...sample, widget: false });
+  const first = await demo(store, "one"),
+    second = await demo(store, "one");
+  assert.notEqual(first.id, v1.id);
+  assert.equal((await store.get(v1.id)).b.widget, false);
+  assert.equal(first.id, second.id);
+  assert.notEqual(first.id, (await demo(store, "two")).id);
+});
+test("contact consent and product validation", async () => {
+  const s = db();
+  for (const changes of [
+    { consent: false },
+    { phone: "abc" },
+    { interest: "Fabricated" },
+  ])
+    await assert.rejects(
+      capture(s, "s", "r", sample, { ...request, ...changes }),
+    );
+  assert.equal((await leads(s, "s")).length, 0);
+});
+test("duplicate lead and forged price ignored, stage isolated", async () => {
+  const s = db();
+  await capture(s, "s", "r", sample, { ...request, price: 1 });
+  await capture(s, "s", "r", sample, request);
+  const rows = await leads(s, "s");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].price, 28900);
+  await assert.rejects(
+    changeLead(s, "another", { id: request.request, stage: "Won" }),
+  );
+  assert.equal(
+    (await changeLead(s, "s", { id: request.request, stage: "Won" }))[0].stage,
+    "Won",
+  );
+  assert.equal(
+    (await changeLead(s, "s", { id: request.request, stage: "Delete" })).length,
+    0,
+  );
+});
+test("import rejects nonpublic URLs and reserved ranges before content requests", () => {
+  for (const s of [
+    "http://test.com",
+    "https://127.0.0.1",
+    "https://a.example:81",
+    "https://localhost",
+    "https://me@mysite.org",
+    "https://example.org/?token=test",
+    "https://[::1]",
+    "https://2130706433",
+  ])
+    assert.throws(() => publicPage(s));
+  for (const ip of [
+    "192.168.0.2",
+    "10.0.0.3",
+    "127.0.0.1",
+    "169.254.169.254",
+    "0.0.0.0",
+    "::1",
+  ])
+    assert(!publicIp(ip));
+  assert(publicIp("8.8.8.8"));
+});
+test("import only accepts INR prices with explicit availability", () => {
+  const p = extractStructured(
+    [
+      JSON.stringify([
+        { "@type": "Store", name: "Test" },
+        ...["USD", "INR"].map((priceCurrency) => ({
+          "@type": "Product",
+          name: "Lamp",
+          offers: { priceCurrency, price: "2900" },
+        })),
+      ]),
+    ],
+    blank,
+  );
+  assert.equal(p.products.length, 1);
+  assert.equal(p.products[0].available, false);
+  assert.equal(p.name, "Test");
+  assert.equal(blank.products.length, 0);
+});
+test("typed to spoken reference and price follow-up", async () => {
+  let c = await turn(base(), sample, "Sofas under ₹40,000");
+  assert.equal(c.history.at(-1)?.cards?.length, 2);
+  c = await turn(c, sample, "second one", undefined, undefined, true);
+  assert.equal(c.product, "Aria sofa");
+  c = await turn(c, sample, "cheaper?");
+  assert.equal(c.product, "Luna sofa");
+});
+test("server stream token is one-use", async () => {
+  const s = db(),
+    key = await ticket(s);
+  assert.equal(await redeem(s.db, key), true);
+  assert.equal(await redeem(s.db, key), false);
+});
+test("streamed TTS passes a raw audio response without exposing headers", async (t) => {
+  const ai = new Sarvam("test");
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.equal(url, "https://api.sarvam.ai/text-to-speech/stream");
+    return new Response("abc", { headers: { secret: "test" } });
+  });
+  const res = await ai.audioStream("Hello", "English");
+  assert.equal(await res.text(), "abc");
+  assert.equal(res.headers.get("secret"), null);
+});
+
+test("V2 adds a lead queue and preserves existing V1 shops and chats", () => {
+  const sql = new DatabaseSync(":memory:");
+  sql.exec(readFileSync("drizzle/0000_abnormal_power_pack.sql", "utf8"));
+  sql
+    .prepare("INSERT INTO shops VALUES(?,?,?,1,123)")
+    .run("existing", "self", JSON.stringify(sample));
+  sql
+    .prepare("INSERT INTO chats VALUES(?,?,?,1,123)")
+    .run("existing", "guest", "historical");
+  sql.exec(readFileSync("drizzle/0001_lumpy_nightshade.sql", "utf8"));
+  assert.equal(
+    sql.prepare("SELECT data FROM shops WHERE id='existing'").get()?.data,
+    JSON.stringify(sample),
+  );
+  assert.equal(
+    sql.prepare("SELECT data FROM chats WHERE id='guest'").get()?.data,
+    "historical",
+  );
+  assert.equal(sql.prepare("SELECT count(*) n FROM leads").get()?.n, 0);
+  sql.close();
+});
+test("an offer of delivery or warranty is distinct from a discount", async () => {
+  assert.equal(
+    (await turn(base(), sample, "Do you offer a warranty?")).history.at(-1)
+      ?.text,
+    sample.faqs[0].answer,
+  );
+  assert.equal(
+    (await turn(base(), sample, "Do you offer free delivery?")).history.at(-1)
+      ?.kind,
+    "delivery",
+  );
+  assert.equal(
+    (await turn(base(), sample, "Any offers?")).history.at(-1)?.kind,
+    "discount",
+  );
+});
+
+import {
+  buildIndex,
+  indexStatus,
+  semanticFor,
+  type Bindings,
+} from "../lib/semantic";
+import { example } from "../lib/demo";
+test("Scoped Vectorize lookup filters other tenants and stale revisions, caches and reindexes only changes", async () => {
+  const store = db(),
+    shop = crypto.randomUUID(),
+    b = example("cafe");
+  let count = 0,
+    queries = 0;
+  let rows: Parameters<Bindings["VAYRA_INDEX"]["upsert"]>[0] = [];
+  const bindings: Bindings = {
+    AI: {
+      run: async (model, { text }) => {
+        count++;
+        assert.equal(model, "@cf/baai/bge-m3");
+        return { data: text.map(() => Array(1024).fill(0.001)) };
+      },
+    },
+    VAYRA_INDEX: {
+      upsert: async (v) => {
+        rows = v;
+      },
+      query: async (_, opts) => {
+        queries++;
+        assert.equal(opts.namespace, shop);
+        return {
+          matches: [
+            { id: "other:0", metadata: rows[0].metadata, score: 1 },
+            { id: rows[1].id, metadata: { version: "old" }, score: 1 },
+            { id: rows[0].id, metadata: rows[0].metadata, score: 0.85 },
+          ],
+        };
+      },
+    },
+  };
+  const lookup = semanticFor(bindings, store, shop, b)!;
+  assert.deepEqual(await lookup("hound outside"), []);
+  assert.equal(count, 0);
+  await buildIndex(bindings, store, shop, b);
+  assert.ok((await indexStatus(bindings, store, shop, b)).indexed);
+  assert.ok((await buildIndex(bindings, store, shop, b)).unchanged);
+  assert.equal(count, 1);
+  assert.ok(rows.every((r) => r.namespace === shop));
+  for (let i = 0; i < 2; i++) {
+    const hits = await lookup("hound outside");
+    assert.equal(hits.length, 1);
+    assert.match(hits[0].body, /Pets/);
+  }
+  assert.equal(queries, 1);
+  assert.equal(count, 2);
+  const updated = { ...b, knowledge: "No pets." };
+  assert.equal(
+    (await indexStatus(bindings, store, shop, updated)).indexed,
+    false,
+  );
+  assert.deepEqual(
+    await semanticFor(bindings, store, shop, updated)!("hound outside"),
+    [],
+  );
+  assert.deepEqual(
+    await semanticFor(bindings, store, "other", b)!("hound outside"),
+    [],
+  );
+});

@@ -29,8 +29,6 @@ yarn-error.log*
 # Local environment and keys
 .env*
 .dev.vars*
-!.env.example
-!.dev.vars.example
 *.pem
 
 # Checkout-local tool state

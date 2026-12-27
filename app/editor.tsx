@@ -1,15 +1,24 @@
+import { retrieve } from "../lib/retrieval";
+import { Voices } from "./voices";
+import type { Api } from "./client";
 import { type Business, activeDiscount } from "../lib/business";
 import { Plus, Trash2, Upload } from "lucide-react";
 import Papa from "papaparse";
 import { useState } from "react";
 export function Editor({
+  api,
+  ai,
   value: b,
   onChange: set,
 }: {
+  api: Api;
+  ai: boolean;
   value: Business;
   onChange: (b: Business) => void;
 }) {
   const [err, error] = useState("");
+  const [search, query] = useState("");
+  const hits = search.trim() ? retrieve(b, search) : [];
   const patch = (p: Partial<Business>) => set({ ...b, ...p });
   async function csv(f?: File) {
     if (!f) return;
@@ -46,6 +55,32 @@ export function Editor({
   }
   return (
     <div className="editor">
+      <h3>Widget & voice</h3>
+      <div className="cols">
+        <label>
+          Accent
+          <select
+            value={b.accent || "Violet"}
+            onChange={(e) =>
+              patch({ accent: e.target.value as Business["accent"] })
+            }
+          >
+            {["Violet", "Ocean", "Mint", "Rose"].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <Voices b={b} patch={patch} api={api} ai={ai} />
+      <label className="welcome">
+        Intro message
+        <input
+          maxLength={180}
+          placeholder="Use the default AI greeting"
+          value={b.greeting || ""}
+          onChange={(e) => patch({ greeting: e.target.value })}
+        />
+      </label>
       <h3>Business profile</h3>
       <div className="cols">
         {(
@@ -158,6 +193,24 @@ export function Editor({
             >
               <Trash2 />
             </button>
+            <details className="imageURL">
+              <summary>Details and image</summary>
+              <input
+                aria-label="Product details"
+                maxLength={230}
+                placeholder="Material, size, duration or other approved details"
+                value={p.description || ""}
+                onChange={(e) => edit({ description: e.target.value })}
+              />
+              <input
+                type={p.image?.startsWith("/catalog/") ? "text" : "url"}
+                placeholder="https://…"
+                aria-label="Product image URL"
+                maxLength={450}
+                value={p.image || ""}
+                onChange={(e) => edit({ image: e.target.value })}
+              />
+            </details>
           </div>
         );
       })}
@@ -176,6 +229,53 @@ export function Editor({
         >
           <Plus /> Add product
         </button>
+      )}
+      <h3>Business knowledge</h3>
+      <p>
+        Write one public policy per line. Keep conditions and exceptions
+        together. Avoid passwords, private notes or customer details.
+      </p>
+      <label>
+        Approved notes
+        <textarea
+          rows={5}
+          maxLength={12000}
+          value={b.knowledge || ""}
+          placeholder="Parking is available behind the shop. Bring your ticket to the counter."
+          onChange={(e) => patch({ knowledge: e.target.value })}
+        />
+      </label>
+      <small>
+        {(b.knowledge || "").length} / 12,000 characters · 600 per line
+      </small>
+      {b.knowledge?.split(/\r?\n/).some((l) => l.length > 600) && (
+        <p role="alert">Shorten each line to 600 characters before saving.</p>
+      )}
+      <label>
+        Test knowledge search
+        <input
+          maxLength={350}
+          value={search}
+          placeholder="Where can I park?"
+          onChange={(e) => query(e.target.value)}
+        />
+      </label>
+      {search.trim() && (
+        <div className="ragTest">
+          <small>
+            Matching passages in this draft · local search, no AI charges
+          </small>
+          {hits.slice(0, 3).map((h) => (
+            <p key={h.id}>
+              <b>{h.title}</b>
+              <br />
+              {h.body}
+            </p>
+          ))}
+          {!hits.length && (
+            <p>No matching passages. Add an approved note or FAQ.</p>
+          )}
+        </div>
       )}
       <h3>Approved answers</h3>
       {b.faqs.map((f, i) => (

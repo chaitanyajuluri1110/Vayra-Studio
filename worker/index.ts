@@ -1,3 +1,4 @@
+import { bridge } from "../lib/stream";
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
@@ -8,6 +9,8 @@ const worker = {
     env: Cloudflare.Env,
     ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>,
   ) {
+    if (new URL(request.url).pathname === "/api/listen")
+      return bridge(request, env);
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and
     // the auxiliary service binding are absent from production builds.
@@ -35,29 +38,17 @@ const worker = {
       handler.fetch(request, env, ctx),
     );
     if (!result.headers.get("content-type")?.includes("text/html"))
-      return withSecurityHeaders(result);
+      return result;
     const response = new Response(result.body, result);
     if (!/^\/widget\/?$/.test(new URL(request.url).pathname))
       response.headers.append(
         "Content-Security-Policy",
         "frame-ancestors 'self'",
       );
-    return withSecurityHeaders(response);
+    response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    response.headers.set("X-Content-Type-Options", "nosniff");
+    return response;
   },
 };
-
-function withSecurityHeaders(response: Response) {
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set(
-    "Permissions-Policy",
-    "camera=(), geolocation=(), microphone=(self)",
-  );
-  response.headers.set(
-    "Cross-Origin-Opener-Policy",
-    "same-origin",
-  );
-  return response;
-}
 
 export default worker;
